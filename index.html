@@ -1,0 +1,269 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+    <meta charset="UTF-8">
+    <title>木取りソフト Ver.14.9 - 操作性改善 & FIXスイッチ</title>
+    <style>
+        :root { --primary: #2196f3; --bg: #e9ecef; --panel: #f8f9fa; }
+        body { font-family: 'Helvetica Neue', Arial, sans-serif; background: var(--bg); padding: 20px; color: #333; font-size: 13px; }
+        .app-container { max-width: 1280px; margin: 0 auto; background: white; padding: 25px; border-radius: 12px; box-shadow: 0 4px 15px rgba(0,0,0,0.1); }
+        .config-grid { display: grid; grid-template-columns: 420px 1fr; gap: 15px; margin-bottom: 20px; align-items: start; }
+        .config-box { background: var(--panel); padding: 15px; border-radius: 8px; border: 1px solid #dee2e6; }
+        
+        /* 行のスタイル */
+        .item-row { display: flex; gap: 4px; margin-bottom: 6px; align-items: center; padding: 5px 8px; border-radius: 6px; border: 1px solid #ccc; white-space: nowrap; background: #fff; }
+        .item-row.disabled { opacity: 0.5; background: #f0f0f0; }
+        
+        input[type="text"] { width: 85px; padding: 4px; border: 1px solid #aaa; border-radius: 3px; }
+        input[type="number"] { width: 45px; padding: 4px; border: 1px solid #aaa; border-radius: 3px; }
+
+        /* FIXスイッチのスタイル */
+        .fix-toggle { 
+            padding: 3px 6px; border-radius: 4px; cursor: pointer; font-size: 10px; font-weight: bold;
+            border: 1px solid #ccc; transition: 0.2s; user-select: none; text-align: center; width: 30px;
+        }
+        .fix-on { background: #ff9800; color: white; border-color: #e65100; }
+        .fix-off { background: #e0e0e0; color: #777; }
+
+        .offset-control { background: #fff3e0; padding: 12px; border-radius: 6px; border: 1px solid #ffe0b2; margin-bottom: 12px; }
+        .offset-val { font-size: 1.2rem; font-weight: bold; color: #e65100; display: inline-block; width: 40px; text-align: center; }
+
+        .status-badge { min-width: 85px; font-weight: bold; text-align: center; font-size: 10px; padding: 3px; border-radius: 4px; flex-shrink: 0; }
+        .status-ok { background: rgba(40, 167, 69, 0.2); color: #155724; }
+        .status-ng { background: rgba(220, 53, 69, 0.2); color: #721c24; }
+        .status-off { background: #ddd; color: #666; }
+
+        .control-bar { background: #eee; padding: 10px; border-radius: 6px; margin-bottom: 15px; display: flex; gap: 15px; align-items: center; }
+        .btn-calc { background: var(--primary); color: white; flex-grow: 1; font-size: 1.1rem; height: 50px; border-radius: 6px; cursor: pointer; border: none; font-weight: bold; }
+        
+        button { padding: 5px 8px; border: none; border-radius: 4px; cursor: pointer; font-weight: bold; font-size: 11px; }
+        .btn-move { background: #607d8b; color: white; padding: 3px 6px; }
+        .btn-delete { background: #ff5252; color: white; margin-left: auto; }
+
+        .summary-box { padding: 15px; border-radius: 8px; margin-bottom: 20px; border: 2px solid #ddd; background: #fff; }
+        .board-wrapper { margin-top: 35px; text-align: center; border-top: 2px solid #ddd; padding-top: 20px; }
+        .board-label { font-size: 1rem; font-weight: bold; margin-bottom: 10px; display: block; background: #5d4037; color: white; padding: 6px; border-radius: 4px; }
+        canvas { background: #fff; border: 2px solid #333; max-width: 100%; box-shadow: 0 4px 10px rgba(0,0,0,0.1); }
+        @media print { .config-grid, .control-bar, button, .offset-control, input[type="file"] { display: none !important; } }
+    </style>
+</head>
+<body>
+<div class="app-container">
+    <h2>🪚 木取りシミュレーター Ver.14.9</h2>
+    <div class="config-grid">
+        <div class="config-box">
+            <h4>1. 原板（在庫・優先順）</h4>
+            <div id="boardsContainer"></div>
+            <button style="background:#4caf50; color:white; margin-top:10px; width:100%;" onclick="addItem('boards')">＋ 原板を追加</button>
+        </div>
+        <div class="config-box">
+            <h4>2. 切り出しパーツ</h4>
+            <div class="offset-control">
+                <strong>📏 全体サイズ微調整 (±10mm)</strong><br>
+                <input type="range" id="sizeOffset" min="-10" max="10" value="0" step="1" style="width:180px; vertical-align: middle;" oninput="updateOffsetDisplay(this.value)">
+                <span class="offset-val" id="offsetVal">0</span> mm
+                <span style="font-size: 10px; color: #666; margin-left:10px;">※FIXをONにすると調整を無視します</span>
+            </div>
+            <div id="partsContainer"></div>
+            <button style="background:#4caf50; color:white; margin-top:10px;" onclick="addItem('parts')">＋ 追加</button>
+            <input type="file" id="csvFile" accept=".csv" style="font-size:11px; margin-left: 10px;" onchange="handleFileSelect(event)">
+        </div>
+    </div>
+    
+    <div class="control-bar">
+        <div>ノコ目: <input type="number" id="kerf" value="3"> mm</div>
+        <label style="font-weight: bold; cursor: pointer;"><input type="checkbox" id="allowRotation" checked> 回転許可</label>
+        <button class="btn-calc" onclick="runSimulation()">木取り計算を開始</button>
+        <button style="background:#607d8b; color:white; height:50px; padding:0 20px;" onclick="window.print()">印刷 / PDF出力</button>
+    </div>
+    <div id="summaryArea"></div>
+    <div id="canvasContainer"></div>
+</div>
+
+<script>
+    const colorPalette = [{name:"白",val:"#ffffff"},{name:"赤",val:"#ffcdd2"},{name:"青",val:"#bbdefb"},{name:"緑",val:"#c8e6c9"},{name:"黄",val:"#fff9c4"},{name:"橙",val:"#ffe0b2"},{name:"紫",val:"#e1bee7"},{name:"水",val:"#b2ebf2"},{name:"茶",val:"#d7ccc8"},{name:"灰",val:"#cfd8dc"}];
+    let stockBoards = [
+        { w: 1820, h: 920, n: 1, name: "3x6" },
+        { w: 2120, h: 920, n: 1, name: "3x7" }
+    ];
+    let targetParts = [{ id: 1, w: 600, h: 450, n: 4, name: "側板A", color: "#ffcdd2", placed: 0, active: true, locked: false }];
+
+    function updateOffsetDisplay(val) { document.getElementById('offsetVal').innerText = (val > 0 ? "+" : "") + val; }
+
+    function handleFileSelect(event) {
+        const file = event.target.files[0]; if (!file) return;
+        const reader = new FileReader();
+        reader.onload = function(e) {
+            const lines = e.target.result.split(/\r\n|\n/);
+            lines.forEach(line => {
+                const cols = line.split(',');
+                if (cols.length >= 3 && !isNaN(parseInt(cols[1]))) {
+                    targetParts.push({ id: Date.now() + Math.random(), name: cols[0].trim(), w: parseInt(cols[1]), h: parseInt(cols[2]), n: cols[3] ? parseInt(cols[3]) : 1, color: "#ffffff", placed: 0, active: true, locked: false });
+                }
+            });
+            renderInputs(); event.target.value = '';
+        };
+        reader.readAsText(file);
+    }
+
+    function addItem(type) {
+        if(type === 'boards') stockBoards.push({ w: 1820, h: 920, n: 1, name: "原板" });
+        else targetParts.push({ id: Date.now(), w: 200, h: 200, n: 1, name: "パーツ", color: "#ffffff", placed: 0, active: true, locked: false });
+        renderInputs();
+    }
+    
+    function moveItem(type, index, direction) {
+        const list = type === 'boards' ? stockBoards : targetParts;
+        if (direction === -1 && index > 0) [list[index], list[index-1]] = [list[index-1], list[index]];
+        else if (direction === 1 && index < list.length - 1) [list[index], list[index+1]] = [list[index+1], list[index]];
+        renderInputs();
+    }
+
+    function removeItem(type, index) {
+        if(type === 'boards') stockBoards.splice(index, 1); else targetParts.splice(index, 1);
+        renderInputs();
+    }
+
+    function renderInputs() {
+        const bCont = document.getElementById('boardsContainer');
+        bCont.innerHTML = stockBoards.map((b, i) => `
+            <div class="item-row">
+                <button class="btn-move" onclick="moveItem('boards', ${i}, -1)">↑</button>
+                <button class="btn-move" onclick="moveItem('boards', ${i}, 1)">↓</button>
+                <input type="text" value="${b.name}" onchange="stockBoards[${i}].name=this.value">
+                <input type="number" value="${b.w}" onchange="stockBoards[${i}].w=parseInt(this.value)">x<input type="number" value="${b.h}" onchange="stockBoards[${i}].h=parseInt(this.value)">
+                <input type="number" value="${b.n}" onchange="stockBoards[${i}].n=parseInt(this.value)">枚
+                <button class="btn-delete" onclick="removeItem('boards',${i})">削</button>
+            </div>`).join('');
+            
+        const pCont = document.getElementById('partsContainer');
+        pCont.innerHTML = targetParts.map((p, i) => {
+            const statusLabel = !p.active ? '🚫 除外' : (p.placed>=p.n ? '✅ 完了' : `⚠️ ${p.placed}/${p.n}`);
+            const statusClass = !p.active ? 'status-off' : (p.placed>=p.n ? 'status-ok' : 'status-ng');
+            return `<div class="item-row ${!p.active ? 'disabled' : ''}" style="border-left: 5px solid ${p.color}">
+                <input type="checkbox" ${p.active ? 'checked' : ''} onchange="targetParts[${i}].active=this.checked;renderInputs();">
+                <div class="fix-toggle ${p.locked?'fix-on':'fix-off'}" onclick="targetParts[${i}].locked=!targetParts[${i}].locked;renderInputs();">FIX</div>
+                <input type="text" value="${p.name}" onchange="targetParts[${i}].name=this.value">
+                <input type="number" value="${p.w}" onchange="targetParts[${i}].w=parseInt(this.value)">x<input type="number" value="${p.h}" onchange="targetParts[${i}].h=parseInt(this.value)">
+                <input type="number" value="${p.n}" onchange="targetParts[${i}].n=parseInt(this.value)">枚
+                <select onchange="targetParts[${i}].color=this.value;renderInputs();">${colorPalette.map(c=>`<option value="${c.val}" ${p.color===c.val?'selected':''}>${c.name[0]}</option>`).join('')}</select>
+                <div class="status-badge ${statusClass}">${statusLabel}</div>
+                <button class="btn-delete" onclick="removeItem('parts',${i})">削</button>
+            </div>`;
+        }).join('');
+    }
+
+    let globalStep = 1;
+    let finalScraps = [];
+
+    function fillSpace(x, y, w, h, allParts, kerf, allowRotation) {
+        if (allParts.length === 0 || w <= 0 || h <= 0) return { placed: [], remaining: allParts };
+        let foundIdx = allParts.findIndex(p => {
+            const fitNormal = (p.w <= w && p.h <= h);
+            const fitRot = allowRotation && (p.h <= w && p.w <= h);
+            return fitNormal || fitRot;
+        });
+        if (foundIdx === -1) { if (w > 10 && h > 10) finalScraps.push({ x, y, w, h }); return { placed: [], remaining: allParts }; }
+        let p = allParts.splice(foundIdx, 1)[0];
+        let useRot = false;
+        if (allowRotation && (p.w > w || p.h > h || (p.h <= w && p.w <= h && p.h > p.w))) { let temp = p.w; p.w = p.h; p.h = temp; useRot = true; }
+        let currentPlaced = [{ ...p, x, y, rotated: useRot, step: globalStep++ }];
+        let resRight, resBottom;
+        if (w - p.w > h - p.h) {
+            resRight = fillSpace(x + p.w + kerf, y, w - p.w - kerf, h, allParts, kerf, allowRotation);
+            resBottom = fillSpace(x, y + p.h + kerf, p.w, h - p.h - kerf, resRight.remaining, kerf, allowRotation);
+        } else {
+            resBottom = fillSpace(x, y + p.h + kerf, w, h - p.h - kerf, allParts, kerf, allowRotation);
+            resRight = fillSpace(x + p.w + kerf, y, w - p.w - kerf, p.h, resBottom.remaining, kerf, allowRotation);
+        }
+        return { placed: currentPlaced.concat(resRight.placed, resBottom.placed), remaining: resBottom.remaining };
+    }
+
+    function runSimulation() {
+        const kerf = parseInt(document.getElementById('kerf').value);
+        const allowRotation = document.getElementById('allowRotation').checked;
+        const offset = parseInt(document.getElementById('sizeOffset').value);
+        targetParts.forEach(p => p.placed = 0); globalStep = 1;
+
+        let allPartsToPlace = [];
+        targetParts.filter(p => p.active).forEach(p => { 
+            for(let i=0; i<p.n; i++) {
+                const finalW = p.locked ? p.w : Math.max(1, p.w + offset);
+                const finalH = p.locked ? p.h : Math.max(1, p.h + offset);
+                allPartsToPlace.push({ ...p, w: finalW, h: finalH, origW: p.w, origH: p.h }); 
+            }
+        });
+        allPartsToPlace.sort((a, b) => (b.w * b.h) - (a.w * a.h));
+
+        let usedBoardsResult = [];
+        let usedBoardSummary = {};
+        let totalBoardArea = 0, totalPlacedArea = 0;
+
+        stockBoards.forEach(sb => {
+            for(let i=0; i<sb.n; i++) {
+                if(allPartsToPlace.length === 0) break;
+                finalScraps = [];
+                let result = fillSpace(0, 0, sb.w, sb.h, allPartsToPlace, kerf, allowRotation);
+                usedBoardsResult.push({ info: sb, parts: result.placed, scraps: JSON.parse(JSON.stringify(finalScraps)) });
+                const key = `${sb.name} (${sb.w}x${sb.h})`;
+                usedBoardSummary[key] = (usedBoardSummary[key] || 0) + 1;
+                totalBoardArea += sb.w * sb.h;
+                result.placed.forEach(p => totalPlacedArea += p.w * p.h);
+                allPartsToPlace = result.remaining;
+            }
+        });
+
+        targetParts.forEach(tp => tp.placed = usedBoardsResult.reduce((acc, res) => acc + res.parts.filter(p => p.id === tp.id).length, 0));
+        renderInputs();
+        const yieldRate = totalBoardArea > 0 ? (totalPlacedArea / totalBoardArea * 100).toFixed(1) : 0;
+        renderCanvas(usedBoardsResult, yieldRate, allPartsToPlace, usedBoardSummary, offset);
+    }
+
+    function renderCanvas(results, yieldRate, remaining, boardSum, offset) {
+        const container = document.getElementById('canvasContainer'); container.innerHTML = '';
+        let summaryHTML = `<div class="summary-box"><h4>📊 解析レポート ${offset !== 0 ? `(非FIX品調整: ${offset}mm)` : ""}</h4><div style="display:grid; grid-template-columns:1fr 1fr; gap:15px;">`;
+        summaryHTML += `<div style="background:#e6f7ff; padding:10px; border-radius:6px;"><strong>■ 使用原板</strong><br>`;
+        for(let key in boardSum) summaryHTML += `・${key} × ${boardSum[key]}枚<br>`;
+        summaryHTML += `<div style="font-weight:bold; font-size:1.2rem; margin-top:5px;">歩留まり: ${yieldRate}%</div></div>`;
+        summaryHTML += `<div style="background:#fff1f0; padding:10px; border-radius:6px;"><strong>■ 不足パーツ</strong><br>`;
+        if(remaining.length > 0) {
+            let counts = {}; remaining.forEach(p => { const k = `${p.name} (${p.w}x${p.h})`; counts[k] = (counts[k]||0)+1; });
+            for(let key in counts) summaryHTML += `<span style="color:#cf1322;">・${key} ： ${counts[key]}枚</span><br>`;
+        } else { summaryHTML += `<span style="color:#155724;">✨ 全パーツ配置完了</span>`; }
+        summaryHTML += `</div></div></div>`;
+        document.getElementById('summaryArea').innerHTML = summaryHTML;
+
+        results.forEach((res, idx) => {
+            const wrap = document.createElement('div'); wrap.className = 'board-wrapper';
+            wrap.innerHTML = `<span class="board-label">${idx+1}枚目: ${res.info.name} (${res.info.w}x${res.info.h})</span>`;
+            const canvas = document.createElement('canvas'); const ctx = canvas.getContext('2d');
+            const scale = Math.min(1100 / res.info.w, 600 / res.info.h);
+            canvas.width = res.info.w * scale; canvas.height = res.info.h * scale;
+            ctx.fillStyle = "#e0cda9"; ctx.fillRect(0, 0, canvas.width, canvas.height);
+            res.parts.forEach(p => {
+                const px=p.x*scale, py=p.y*scale, pw=p.w*scale, ph=p.h*scale;
+                ctx.fillStyle = p.color; ctx.fillRect(px, py, pw, ph);
+                ctx.strokeStyle = "#000"; ctx.strokeRect(px, py, pw, ph);
+                const fSize = Math.min(pw/5, ph/5, 18);
+                if(pw > 25 && ph > 20) { 
+                    ctx.fillStyle = "#000"; ctx.textAlign = "center"; ctx.font = `bold ${fSize}px sans-serif`; 
+                    ctx.fillText(p.name, px+pw/2, py+ph/2 - fSize/2);
+                    ctx.font = `${fSize*0.9}px sans-serif`;
+                    ctx.fillText(`${p.w}x${p.h}`, px+pw/2, py+ph/2 + fSize/2); 
+                }
+            });
+            res.scraps.forEach(s => {
+                const sx=s.x*scale, sy=s.y*scale, sw=s.w*scale, sh=s.h*scale;
+                if(sw > 15 && sh > 15) {
+                    ctx.setLineDash([4, 4]); ctx.strokeStyle = "#888"; ctx.strokeRect(sx, sy, sw, sh); ctx.setLineDash([]);
+                    const fs = Math.max(10, Math.min(sw/5, sh/5, 14));
+                    if(sw > 45 && sh > 25) { ctx.fillStyle = "#666"; ctx.textAlign = "center"; ctx.font = `italic ${fs}px sans-serif`; ctx.fillText(`${Math.round(s.w)}x${Math.round(s.h)}`, sx+sw/2, sy+sh/2+fs/3); }
+                }
+            });
+            wrap.appendChild(canvas); container.appendChild(wrap);
+        });
+    }
+    renderInputs();
+</script>
+</body>
+</html>
