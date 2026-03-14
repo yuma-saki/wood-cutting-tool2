@@ -2,7 +2,7 @@
 <html lang="ja">
 <head>
     <meta charset="UTF-8">
-    <title>木取りソフト Ver.14.9 - 操作性改善 & FIXスイッチ</title>
+    <title>木取りソフト Ver.15.0</title>
     <style>
         :root { --primary: #2196f3; --bg: #e9ecef; --panel: #f8f9fa; }
         body { font-family: 'Helvetica Neue', Arial, sans-serif; background: var(--bg); padding: 20px; color: #333; font-size: 13px; }
@@ -49,7 +49,7 @@
 </head>
 <body>
 <div class="app-container">
-    <h2>🪚 木取りシミュレーター Ver.14.9</h2>
+    <h2>🪚 木取りシミュレーター Ver.15.0</h2>
     <div class="config-grid">
         <div class="config-box">
             <h4>1. 原板（在庫・優先順）</h4>
@@ -83,8 +83,9 @@
 <script>
     const colorPalette = [{name:"白",val:"#ffffff"},{name:"赤",val:"#ffcdd2"},{name:"青",val:"#bbdefb"},{name:"緑",val:"#c8e6c9"},{name:"黄",val:"#fff9c4"},{name:"橙",val:"#ffe0b2"},{name:"紫",val:"#e1bee7"},{name:"水",val:"#b2ebf2"},{name:"茶",val:"#d7ccc8"},{name:"灰",val:"#cfd8dc"}];
     let stockBoards = [
-        { w: 1820, h: 920, n: 1, name: "3x6" },
-        { w: 2120, h: 920, n: 1, name: "3x7" }
+        { w: 1820, h: 920, n: 10, name: "3x6" },
+        { w: 2120, h: 920, n: 10, name: "3x7" },
+        { w: 2420, h: 1220, n: 10, name: "4x8" },
     ];
     let targetParts = [{ id: 1, w: 600, h: 450, n: 4, name: "側板A", color: "#ffcdd2", placed: 0, active: true, locked: false }];
 
